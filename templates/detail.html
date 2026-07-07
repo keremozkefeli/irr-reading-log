@@ -28,6 +28,44 @@
   {% endif %}
 </div>
 
+<!-- Full text: paste or upload a PDF, for paywalled / no-abstract sources -->
+<details class="mb-6 rounded-lg border border-slate-200 bg-white p-5" {% if paper.full_text %}open{% endif %}>
+  <summary class="cursor-pointer text-sm font-semibold text-slate-800">
+    Full text
+    {% if paper.full_text %}
+      <span class="ml-2 font-normal text-green-600">✓ {{ paper.full_text|length }} characters stored</span>
+    {% else %}
+      <span class="ml-2 font-normal text-slate-400">— paste or upload a PDF (use this when there's no abstract / it's paywalled)</span>
+    {% endif %}
+  </summary>
+  <div class="mt-3 space-y-3">
+    <p class="text-xs text-slate-500">
+      When full text is present, the AI Cross-Check reads it instead of the abstract.
+      Stored as source material only — <strong>never included in exports</strong>.
+    </p>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="text-sm text-slate-700">
+        Upload a PDF:
+        <input type="file" id="pdf-file" accept="application/pdf" class="text-sm">
+      </label>
+      <button id="upload-pdf"
+        class="rounded-md bg-slate-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800">
+        Extract text from PDF
+      </button>
+      <span id="pdf-status" class="text-sm text-slate-500"></span>
+    </div>
+
+    <textarea id="full-text"
+      class="w-full min-h-[10rem] rounded-md border border-slate-300 px-4 py-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+      placeholder="…or paste the article / paper text here.">{{ paper.full_text or "" }}</textarea>
+    <button id="save-fulltext"
+      class="rounded-md bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+      Save full text
+    </button>
+  </div>
+</details>
+
 <!-- Toolbar -->
 <div class="mb-4 flex flex-wrap items-center gap-3">
   <button id="run-ai"
@@ -153,6 +191,40 @@ document.getElementById("notebooklm").addEventListener("change", async (e) => {
   } else {
     cb.checked = !cb.checked;
     setStatus("Could not save NotebookLM status", "text-red-600");
+  }
+});
+
+// Save pasted full text.
+document.getElementById("save-fulltext").addEventListener("click", async () => {
+  const text = document.getElementById("full-text").value;
+  const res = await fetch(`/papers/${paperId}/fulltext`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ full_text: text }),
+  }).catch(() => null);
+  const data = res && res.ok ? await res.json() : null;
+  setStatus(data ? `Full text saved (${data.chars} chars) ✓` : "Could not save full text",
+            data ? "text-green-600" : "text-red-600");
+});
+
+// Upload a PDF, extract its text server-side, drop it into the textarea.
+document.getElementById("upload-pdf").addEventListener("click", async () => {
+  const input = document.getElementById("pdf-file");
+  const pdfStatus = document.getElementById("pdf-status");
+  if (!input.files.length) { pdfStatus.textContent = "Pick a PDF first."; pdfStatus.className = "text-sm text-amber-600"; return; }
+  pdfStatus.textContent = "Extracting…"; pdfStatus.className = "text-sm text-slate-500";
+  const form = new FormData();
+  form.append("file", input.files[0]);
+  try {
+    const res = await fetch(`/papers/${paperId}/fulltext/pdf`, { method: "POST", body: form });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Upload failed");
+    document.getElementById("full-text").value = data.text;
+    pdfStatus.textContent = `Extracted ${data.chars} characters and saved ✓`;
+    pdfStatus.className = "text-sm text-green-600";
+  } catch (err) {
+    pdfStatus.textContent = err.message;
+    pdfStatus.className = "text-sm text-red-600";
   }
 });
 

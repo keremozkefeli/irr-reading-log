@@ -31,6 +31,9 @@ def _build_create_table_sql() -> str:
         "in_notebooklm INTEGER NOT NULL DEFAULT 0",
         # What kind of source this is: paper / article / book / other.
         "item_type TEXT NOT NULL DEFAULT 'paper'",
+        # Optional full text you paste or upload (for paywalled / no-abstract
+        # sources). Source material for the AI to read — NEVER exported.
+        "full_text TEXT",
     ]
     # Group A: admin metadata (auto-filled, single copy)
     for col in ADMIN_COLUMNS:
@@ -75,6 +78,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE papers ADD COLUMN item_type TEXT NOT NULL DEFAULT 'paper'"
         )
+    # Added in the full-text update. Existing rows get NULL (no full text yet).
+    if "full_text" not in existing:
+        conn.execute("ALTER TABLE papers ADD COLUMN full_text TEXT")
 
 
 def add_paper(meta: dict) -> int:
@@ -155,6 +161,15 @@ def save_ai_check(paper_id: int, suggestions: dict) -> None:
     with get_connection() as conn:
         conn.execute(
             f"UPDATE papers SET {', '.join(updates)} WHERE id = ?", values
+        )
+
+
+def save_full_text(paper_id: int, text: str) -> None:
+    """Store pasted/extracted full text for a source. Empty string clears it."""
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE papers SET full_text = ? WHERE id = ?",
+            (text or None, paper_id),
         )
 
 

@@ -70,8 +70,17 @@ def generate_cross_check(paper: dict) -> dict:
     return json.loads(text)
 
 
+# Cap how much full text we send, as a safety net against a pathologically huge
+# paste. ~500k characters is roughly a 300-page book — far more than any paper.
+_MAX_FULLTEXT_CHARS = 500_000
+
+
 def _format_paper(paper: dict) -> str:
-    """Turn a paper row into a readable block for the prompt."""
+    """Turn a paper row into a readable block for the prompt.
+
+    Prefers the full text (pasted/uploaded) when available, so paywalled sources
+    with no abstract still get a real cross-check; otherwise uses the abstract.
+    """
     def field(label, value):
         return f"{label}: {value}" if value else None
 
@@ -82,6 +91,12 @@ def _format_paper(paper: dict) -> str:
         field("Year", paper.get("year")),
         field("Venue", paper.get("venue")),
         field("Citations", paper.get("citation_count")),
-        field("Abstract", paper.get("abstract") or "(no abstract available)"),
     ]
+
+    full_text = (paper.get("full_text") or "").strip()
+    if full_text:
+        parts.append(field("Full text", full_text[:_MAX_FULLTEXT_CHARS]))
+    else:
+        parts.append(field("Abstract", paper.get("abstract") or "(no abstract available)"))
+
     return "\n".join(p for p in parts if p)

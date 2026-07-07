@@ -10,7 +10,7 @@ with @app.get / @app.post is one "route" — a URL the browser can visit or send
 data to.
 """
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -94,6 +94,33 @@ def run_ai_check(paper_id: int):
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
     db.save_ai_check(paper_id, suggestions)
     return JSONResponse({"ok": True, "suggestions": suggestions})
+
+
+@app.post("/papers/{paper_id}/fulltext")
+async def save_full_text(paper_id: int, request: Request):
+    """Save pasted full text for a source (e.g. a paywalled paper)."""
+    data = await request.json()
+    text = str(data.get("full_text", ""))
+    db.save_full_text(paper_id, text)
+    return JSONResponse({"ok": True, "chars": len(text.strip())})
+
+
+@app.post("/papers/{paper_id}/fulltext/pdf")
+async def upload_pdf(paper_id: int, file: UploadFile = File(...)):
+    """Extract text from an uploaded PDF and store it as the source's full text."""
+    try:
+        raw = await file.read()
+        text = api_clients.extract_pdf_text(raw)
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    if not text:
+        return JSONResponse(
+            {"ok": False, "error": "No text found — this looks like a scanned/image "
+             "PDF. Paste the text in manually instead."},
+            status_code=422,
+        )
+    db.save_full_text(paper_id, text)
+    return JSONResponse({"ok": True, "text": text, "chars": len(text)})
 
 
 @app.post("/papers/{paper_id}/type")

@@ -11,11 +11,25 @@ You give it a DOI, a URL, an arXiv id, or just a paper title, and it works out
 what to do.
 """
 
+import io
 import os
 import re
 
 import httpx
 from bs4 import BeautifulSoup
+
+
+def extract_pdf_text(data: bytes) -> str:
+    """Pull the text out of an uploaded PDF's bytes. Empty string if none found.
+
+    Works on text-based PDFs. Scanned/image-only PDFs have no extractable text —
+    for those, paste the text in by hand instead.
+    """
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(data))
+    pages = [(page.extract_text() or "") for page in reader.pages]
+    return "\n\n".join(pages).strip()
 
 # A User-Agent is polite etiquette for OpenAlex/Crossref. Set CONTACT_EMAIL in
 # your environment to join OpenAlex's faster "polite pool"; otherwise it's blank
