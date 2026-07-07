@@ -42,6 +42,15 @@
     class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
     Export this paper
   </a>
+  <label class="flex items-center gap-2 text-sm text-slate-700 select-none">
+    Type:
+    <select id="item-type"
+      class="rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      {% for t in item_types %}
+      <option value="{{ t.value }}" {% if paper.item_type == t.value %}selected{% endif %}>{{ t.label }}</option>
+      {% endfor %}
+    </select>
+  </label>
   <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
     <input type="checkbox" id="notebooklm" class="h-4 w-4 accent-blue-600"
            {% if paper.in_notebooklm %}checked{% endif %}>
@@ -145,6 +154,17 @@ document.getElementById("notebooklm").addEventListener("change", async (e) => {
     cb.checked = !cb.checked;
     setStatus("Could not save NotebookLM status", "text-red-600");
   }
+});
+
+// Item-type dropdown — saves instantly.
+document.getElementById("item-type").addEventListener("change", async (e) => {
+  const sel = e.currentTarget;
+  const res = await fetch(`/papers/${paperId}/type`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ item_type: sel.value }),
+  }).catch(() => null);
+  setStatus(res && res.ok ? "Type updated ✓" : "Could not update type", res && res.ok ? "text-green-600" : "text-red-600");
 });
 
 // Warn before leaving with unsaved edits.

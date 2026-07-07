@@ -18,7 +18,7 @@ from fastapi.templating import Jinja2Templates
 import ai
 import api_clients
 import db
-from fields import FIELDS, FIELD_KEYS
+from fields import FIELDS, FIELD_KEYS, ITEM_TYPES, ITEM_TYPE_MAP
 
 app = FastAPI(title="IRR Reading Log")
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -34,9 +34,19 @@ def _startup() -> None:
 # Pages
 # --------------------------------------------------------------------------- #
 @app.get("/", response_class=HTMLResponse)
-def home(request: Request):
+def home(request: Request, type: str = "all"):
+    counts = db.type_counts()
     return templates.TemplateResponse(
-        request, "list.html", {"papers": db.list_papers()}
+        request,
+        "list.html",
+        {
+            "papers": db.list_papers(type),
+            "current_type": type,
+            "counts": counts,
+            "total": sum(counts.values()),
+            "item_types": ITEM_TYPES,
+            "item_type_map": ITEM_TYPE_MAP,
+        },
     )
 
 
@@ -54,7 +64,9 @@ def paper_detail(request: Request, paper_id: int):
     if paper is None:
         return RedirectResponse(url="/", status_code=303)
     return templates.TemplateResponse(
-        request, "detail.html", {"paper": paper, "fields": FIELDS}
+        request,
+        "detail.html",
+        {"paper": paper, "fields": FIELDS, "item_types": ITEM_TYPES},
     )
 
 
@@ -82,6 +94,14 @@ def run_ai_check(paper_id: int):
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
     db.save_ai_check(paper_id, suggestions)
     return JSONResponse({"ok": True, "suggestions": suggestions})
+
+
+@app.post("/papers/{paper_id}/type")
+async def set_item_type(paper_id: int, request: Request):
+    """Change a source's type (paper/article/book/other). Called by the dropdown."""
+    data = await request.json()
+    ok = db.set_item_type(paper_id, str(data.get("item_type", "")))
+    return JSONResponse({"ok": ok}, status_code=200 if ok else 400)
 
 
 @app.post("/papers/{paper_id}/notebooklm")

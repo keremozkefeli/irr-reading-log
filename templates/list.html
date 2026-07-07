@@ -19,15 +19,29 @@
   </form>
 </div>
 
-<h2 class="text-lg font-semibold text-slate-900 mb-3">
-  Your papers <span class="text-slate-400 font-normal">({{ papers|length }})</span>
-</h2>
+<h2 class="text-lg font-semibold text-slate-900 mb-3">Your reading log</h2>
+
+<!-- Filter tabs: show everything, or one type at a time -->
+<div class="mb-4 flex flex-wrap gap-2 text-sm">
+  {% set tab = "rounded-full px-3 py-1 border" %}
+  <a href="/?type=all"
+     class="{{ tab }} {% if current_type == 'all' %}bg-slate-800 text-white border-slate-800{% else %}bg-white text-slate-600 border-slate-300 hover:bg-slate-100{% endif %}">
+    All ({{ total }})
+  </a>
+  {% for t in item_types %}
+  <a href="/?type={{ t.value }}"
+     class="{{ tab }} {% if current_type == t.value %}bg-slate-800 text-white border-slate-800{% else %}bg-white text-slate-600 border-slate-300 hover:bg-slate-100{% endif %}">
+    {{ t.label }}s ({{ counts.get(t.value, 0) }})
+  </a>
+  {% endfor %}
+</div>
 
 {% if papers %}
 <div class="overflow-hidden rounded-lg border border-slate-200 bg-white">
   <table class="w-full text-sm">
     <thead class="bg-slate-100 text-slate-600 text-left">
       <tr>
+        <th class="px-4 py-2 font-medium">Type</th>
         <th class="px-4 py-2 font-medium">Title</th>
         <th class="px-4 py-2 font-medium">Authors</th>
         <th class="px-4 py-2 font-medium">Year</th>
@@ -39,6 +53,10 @@
     <tbody class="divide-y divide-slate-100">
       {% for p in papers %}
       <tr class="hover:bg-slate-50">
+        <td class="px-4 py-3">
+          {% set t = item_type_map.get(p.item_type, item_type_map['other']) %}
+          <span class="rounded-full px-2 py-0.5 text-xs font-medium {{ t.badge }}">{{ t.label }}</span>
+        </td>
         <td class="px-4 py-3">
           <a href="/papers/{{ p.id }}" class="text-blue-600 font-medium hover:underline">
             {{ p.title or "Untitled" }}
@@ -58,8 +76,10 @@
     </tbody>
   </table>
 </div>
+{% elif current_type != 'all' %}
+<p class="text-slate-500">Nothing of this type yet. <a href="/?type=all" class="text-blue-600 hover:underline">Show everything</a>.</p>
 {% else %}
-<p class="text-slate-500">No papers yet. Add one above to get started.</p>
+<p class="text-slate-500">No sources yet. Add one above to get started.</p>
 {% endif %}
 
 <script>

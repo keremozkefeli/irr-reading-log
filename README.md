@@ -11,8 +11,11 @@ never in the final work.)
 
 ## What it does
 
-- Paste a DOI, URL, arXiv link, or title → admin metadata (authors, year, venue,
-  citation count, abstract) auto-fills from OpenAlex / Crossref.
+- Handles **papers, articles, and books** — paste a DOI, URL, arXiv link, or
+  title and admin metadata (authors, year, venue, citation count, abstract)
+  auto-fills from OpenAlex / Crossref (or by scraping the page for web articles).
+- Each source gets an auto-detected **type** (Paper / Article / Book / Other),
+  shown as a badge and editable per source. Filter the log by type at the top.
 - Side-by-side view: **AI Cross-Check** (left, read-only) vs **My Notes** (right,
   editable) for six fields: Core Argument, Methodology & Data, Key Findings,
   What They Don't Examine, Relevance to My IRR, Notes for Supervisor.

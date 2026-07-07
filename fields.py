@@ -95,6 +95,18 @@ FIELDS = [
     },
 ]
 
+# The kinds of source you can log. Auto-detected on add, editable afterwards.
+# Add a new kind here (value must be lowercase, no spaces) and it shows up in the
+# badges, the filter tabs, and the type dropdown automatically.
+ITEM_TYPES = [
+    {"value": "paper", "label": "Paper", "badge": "bg-blue-100 text-blue-700"},
+    {"value": "article", "label": "Article", "badge": "bg-amber-100 text-amber-700"},
+    {"value": "book", "label": "Book", "badge": "bg-emerald-100 text-emerald-700"},
+    {"value": "other", "label": "Other", "badge": "bg-slate-100 text-slate-600"},
+]
+ITEM_TYPE_VALUES = [t["value"] for t in ITEM_TYPES]
+ITEM_TYPE_MAP = {t["value"]: t for t in ITEM_TYPES}
+
 # Convenience lists used elsewhere.
 FIELD_KEYS = [f["key"] for f in FIELDS]
 

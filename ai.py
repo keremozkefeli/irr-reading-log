@@ -34,7 +34,11 @@ _SYSTEM = (
     "cross-check. Prefer precision over coverage. If the abstract is thin and "
     "you cannot support a claim, say so plainly rather than inventing detail. "
     "Never flatter. Your job is to catch what the reader might miss, not to "
-    "write their report for them."
+    "write their report for them. "
+    "The source may be a scholarly paper, a news or opinion article, or a book. "
+    "Adapt each field sensibly to what it is — e.g. for a news article, "
+    "'Methodology & Data' means how it is reported and sourced, and 'Core "
+    "Argument' means the line the author is pushing."
 )
 
 
@@ -72,6 +76,7 @@ def _format_paper(paper: dict) -> str:
         return f"{label}: {value}" if value else None
 
     parts = [
+        field("Type", (paper.get("item_type") or "paper").capitalize()),
         field("Title", paper.get("title")),
         field("Authors", paper.get("authors")),
         field("Year", paper.get("year")),

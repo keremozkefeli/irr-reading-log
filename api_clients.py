@@ -31,6 +31,18 @@ _DOI_RE = re.compile(r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]+", re.IGNORECASE)
 _ARXIV_RE = re.compile(r"arxiv\.org/abs/([\w.\-/]+)|arXiv:([\w.\-/]+)", re.IGNORECASE)
 
 
+def _classify(raw_type: str | None) -> str:
+    """Map an OpenAlex/Crossref 'type' string to our simple item_type.
+
+    Scholarly works default to 'paper'; anything book-shaped becomes 'book'.
+    (You can always change it by hand on the paper's page.)
+    """
+    raw = (raw_type or "").lower()
+    if "book" in raw or "monograph" in raw:
+        return "book"
+    return "paper"
+
+
 def lookup(query: str) -> dict:
     """Main entry point. Returns a dict of admin metadata (some keys may be None).
 
@@ -73,6 +85,7 @@ def lookup(query: str) -> dict:
         "url": query if query.startswith("http") else None,
         "doi": doi,
         "source_api": "manual (lookup failed — please fill in by hand)",
+        "item_type": "article" if query.startswith("http") else "paper",
     }
 
 
@@ -114,6 +127,7 @@ def _parse_openalex(work: dict) -> dict:
         "abstract": _openalex_abstract(work.get("abstract_inverted_index")),
         "citation_count": work.get("cited_by_count"),
         "source_api": "OpenAlex",
+        "item_type": _classify(work.get("type")),
     }
 
 
@@ -178,6 +192,7 @@ def _parse_crossref(work: dict) -> dict:
         "abstract": abstract,
         "citation_count": work.get("is-referenced-by-count"),
         "source_api": "Crossref",
+        "item_type": _classify(work.get("type")),
     }
 
 
@@ -218,6 +233,9 @@ def _scrape(url: str) -> dict | None:
             "abstract": meta("description", "og:description", "citation_abstract"),
             "citation_count": None,
             "source_api": "web page (scraped)",
+            # A page not indexed by OpenAlex/Crossref is usually a web/news
+            # article. If it has scholarly citation_* meta tags, call it a paper.
+            "item_type": "paper" if meta("citation_title") else "article",
         }
     except Exception:
         return None

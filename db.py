@@ -12,7 +12,7 @@ never leak into your final work.
 import sqlite3
 from pathlib import Path
 
-from fields import ADMIN_COLUMNS, FIELD_KEYS
+from fields import ADMIN_COLUMNS, FIELD_KEYS, ITEM_TYPE_VALUES
 
 DB_PATH = Path(__file__).parent / "irr.db"
 
@@ -29,6 +29,8 @@ def _build_create_table_sql() -> str:
         # Workflow status: has the PDF been added to NotebookLM yet? (0 = no, 1 = yes)
         # A tracker only — never touched by exports.
         "in_notebooklm INTEGER NOT NULL DEFAULT 0",
+        # What kind of source this is: paper / article / book / other.
+        "item_type TEXT NOT NULL DEFAULT 'paper'",
     ]
     # Group A: admin metadata (auto-filled, single copy)
     for col in ADMIN_COLUMNS:
@@ -68,11 +70,18 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE papers ADD COLUMN in_notebooklm INTEGER NOT NULL DEFAULT 0"
         )
+    # Added in the item-type update. Existing rows default to 'paper'.
+    if "item_type" not in existing:
+        conn.execute(
+            "ALTER TABLE papers ADD COLUMN item_type TEXT NOT NULL DEFAULT 'paper'"
+        )
 
 
 def add_paper(meta: dict) -> int:
     """Insert a new paper from auto-fetched admin metadata. Returns its id."""
-    cols = [c for c in ADMIN_COLUMNS if c in meta]
+    # item_type is auto-detected during lookup; the rest are admin metadata.
+    insertable = ADMIN_COLUMNS + ["item_type"]
+    cols = [c for c in insertable if c in meta and meta[c] is not None]
     placeholders = ", ".join("?" for _ in cols)
     col_names = ", ".join(cols)
     values = [meta.get(c) for c in cols]
@@ -90,11 +99,29 @@ def get_paper(paper_id: int) -> sqlite3.Row | None:
         ).fetchone()
 
 
-def list_papers() -> list[sqlite3.Row]:
+def list_papers(item_type: str | None = None) -> list[sqlite3.Row]:
+    """List papers, optionally filtered to one item_type ('paper'/'article'/…).
+
+    Pass None or 'all' for everything.
+    """
     with get_connection() as conn:
+        if item_type and item_type != "all":
+            return conn.execute(
+                "SELECT * FROM papers WHERE item_type = ? ORDER BY created_at DESC",
+                (item_type,),
+            ).fetchall()
         return conn.execute(
             "SELECT * FROM papers ORDER BY created_at DESC"
         ).fetchall()
+
+
+def type_counts() -> dict[str, int]:
+    """How many of each item_type — used for the filter-tab counts."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT item_type, COUNT(*) FROM papers GROUP BY item_type"
+        ).fetchall()
+    return {r[0]: r[1] for r in rows}
 
 
 def save_my_notes(paper_id: int, notes: dict) -> None:
@@ -129,6 +156,17 @@ def save_ai_check(paper_id: int, suggestions: dict) -> None:
         conn.execute(
             f"UPDATE papers SET {', '.join(updates)} WHERE id = ?", values
         )
+
+
+def set_item_type(paper_id: int, value: str) -> bool:
+    """Change a source's type. Returns False (and does nothing) if invalid."""
+    if value not in ITEM_TYPE_VALUES:
+        return False
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE papers SET item_type = ? WHERE id = ?", (value, paper_id)
+        )
+    return True
 
 
 def set_notebooklm(paper_id: int, value: bool) -> None:
