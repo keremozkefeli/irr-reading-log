@@ -1,0 +1,147 @@
+"""
+The web app. Run it with:
+
+    uvicorn main:app --reload
+
+then open http://localhost:8000 in your browser.
+
+FastAPI is a Python library for building web apps. Each function below decorated
+with @app.get / @app.post is one "route" — a URL the browser can visit or send
+data to.
+"""
+
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+import ai
+import api_clients
+import db
+from fields import FIELDS, FIELD_KEYS
+
+app = FastAPI(title="IRR Reading Log")
+app.mount("/static", StaticFiles(directory="static"), name="static")
+templates = Jinja2Templates(directory="templates")
+
+
+@app.on_event("startup")
+def _startup() -> None:
+    db.init_db()
+
+
+# --------------------------------------------------------------------------- #
+# Pages
+# --------------------------------------------------------------------------- #
+@app.get("/", response_class=HTMLResponse)
+def home(request: Request):
+    return templates.TemplateResponse(
+        request, "list.html", {"papers": db.list_papers()}
+    )
+
+
+@app.post("/papers")
+def create_paper(query: str = Form(...)):
+    """Add a paper: look up its metadata, save it, jump to its detail page."""
+    meta = api_clients.lookup(query)
+    paper_id = db.add_paper(meta)
+    return RedirectResponse(url=f"/papers/{paper_id}", status_code=303)
+
+
+@app.get("/papers/{paper_id}", response_class=HTMLResponse)
+def paper_detail(request: Request, paper_id: int):
+    paper = db.get_paper(paper_id)
+    if paper is None:
+        return RedirectResponse(url="/", status_code=303)
+    return templates.TemplateResponse(
+        request, "detail.html", {"paper": paper, "fields": FIELDS}
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Actions (called by the page's JavaScript, return JSON)
+# --------------------------------------------------------------------------- #
+@app.post("/papers/{paper_id}/notes")
+async def save_notes(paper_id: int, request: Request):
+    """Save YOUR notes (my_* columns only)."""
+    data = await request.json()
+    notes = {k: data.get(k, "") for k in FIELD_KEYS}
+    db.save_my_notes(paper_id, notes)
+    return JSONResponse({"ok": True})
+
+
+@app.post("/papers/{paper_id}/ai")
+def run_ai_check(paper_id: int):
+    """Run Claude's cross-check (ai_* columns only) and return the suggestions."""
+    paper = db.get_paper(paper_id)
+    if paper is None:
+        return JSONResponse({"ok": False, "error": "Paper not found"}, status_code=404)
+    try:
+        suggestions = ai.generate_cross_check(dict(paper))
+    except Exception as exc:  # surface a readable error to the page
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+    db.save_ai_check(paper_id, suggestions)
+    return JSONResponse({"ok": True, "suggestions": suggestions})
+
+
+@app.post("/papers/{paper_id}/delete")
+def delete_paper(paper_id: int):
+    db.delete_paper(paper_id)
+    return RedirectResponse(url="/", status_code=303)
+
+
+# --------------------------------------------------------------------------- #
+# Export — reads MY NOTES ONLY. Never touches ai_* columns. Non-negotiable.
+# --------------------------------------------------------------------------- #
+@app.get("/export", response_class=PlainTextResponse)
+def export_all():
+    md = "\n\n---\n\n".join(_paper_to_markdown(p) for p in db.list_papers())
+    header = "# IRR Reading Log — My Notes\n\n"
+    return PlainTextResponse(
+        header + (md or "_No papers yet._\n"),
+        headers={"Content-Disposition": "attachment; filename=irr-notes.md"},
+        media_type="text/markdown",
+    )
+
+
+@app.get("/papers/{paper_id}/export", response_class=PlainTextResponse)
+def export_one(paper_id: int):
+    paper = db.get_paper(paper_id)
+    if paper is None:
+        return PlainTextResponse("Not found", status_code=404)
+    return PlainTextResponse(
+        _paper_to_markdown(paper),
+        headers={"Content-Disposition": f"attachment; filename=paper-{paper_id}.md"},
+        media_type="text/markdown",
+    )
+
+
+def _paper_to_markdown(paper) -> str:
+    """Build the Markdown for one paper from ADMIN facts + MY NOTES only.
+
+    This function deliberately reads paper['my_<key>'] and NEVER paper['ai_<key>'].
+    """
+    lines = [f"## {paper['title'] or 'Untitled'}"]
+    meta_bits = []
+    if paper["authors"]:
+        meta_bits.append(paper["authors"])
+    if paper["year"]:
+        meta_bits.append(str(paper["year"]))
+    if paper["venue"]:
+        meta_bits.append(paper["venue"])
+    if meta_bits:
+        lines.append("*" + " · ".join(meta_bits) + "*")
+    if paper["doi"]:
+        lines.append(f"DOI: {paper['doi']}")
+    if paper["citation_count"] is not None:
+        lines.append(f"Citations: {paper['citation_count']}")
+    lines.append("")
+
+    for f in FIELDS:
+        note = paper[f"my_{f['key']}"]
+        if note and note.strip():
+            lines.append(f"### {f['label']}")
+            lines.append(note.strip())
+            lines.append("")
+
+    return "\n".join(lines).strip()
