@@ -36,7 +36,20 @@ Set your Anthropic API key (needed for the AI cross-check):
 export ANTHROPIC_API_KEY="sk-ant-..."   # get one at console.anthropic.com
 ```
 
-## Running it
+## Running it — the easy way
+
+Put your API key in a file so you never have to type it again:
+
+1. Copy `.env.example` to `.env` and paste your real key into it.
+2. **Double-click `start.command`** in Finder.
+
+A Terminal window opens (that window *is* the running app), your browser opens at
+<http://localhost:8000>, and you're in. To stop, close that window.
+
+> First time only: macOS may warn that it's from an unidentified developer.
+> Right-click `start.command` → **Open** → **Open** to allow it once.
+
+## Running it — the manual way
 
 ```bash
 source .venv/bin/activate               # if not already active
@@ -45,6 +58,10 @@ uvicorn main:app --reload
 ```
 
 Then open <http://localhost:8000>. Press Ctrl+C in the terminal to stop.
+
+**Note:** the app only works while it's running in a terminal window. The URL is
+not a file — closing the terminal (or restarting your Mac) stops it, and you just
+double-click `start.command` again to bring it back.
 
 ## The files (all small and editable)
 
