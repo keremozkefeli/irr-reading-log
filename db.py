@@ -26,6 +26,9 @@ def _build_create_table_sql() -> str:
     lines = [
         "id INTEGER PRIMARY KEY AUTOINCREMENT",
         "created_at TEXT NOT NULL DEFAULT (datetime('now'))",
+        # Workflow status: has the PDF been added to NotebookLM yet? (0 = no, 1 = yes)
+        # A tracker only — never touched by exports.
+        "in_notebooklm INTEGER NOT NULL DEFAULT 0",
     ]
     # Group A: admin metadata (auto-filled, single copy)
     for col in ADMIN_COLUMNS:
@@ -48,9 +51,23 @@ def get_connection() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-    """Create the table if it doesn't exist. Safe to call on every startup."""
+    """Create the table if it doesn't exist, and run small migrations.
+
+    Safe to call on every startup — it never drops or rewrites your data.
+    """
     with get_connection() as conn:
         conn.execute(_build_create_table_sql())
+        _migrate(conn)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add any columns that a database created by an older version is missing."""
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(papers)")}
+    # Added in the NotebookLM-status update. ALTER TABLE keeps existing rows.
+    if "in_notebooklm" not in existing:
+        conn.execute(
+            "ALTER TABLE papers ADD COLUMN in_notebooklm INTEGER NOT NULL DEFAULT 0"
+        )
 
 
 def add_paper(meta: dict) -> int:
@@ -111,6 +128,15 @@ def save_ai_check(paper_id: int, suggestions: dict) -> None:
     with get_connection() as conn:
         conn.execute(
             f"UPDATE papers SET {', '.join(updates)} WHERE id = ?", values
+        )
+
+
+def set_notebooklm(paper_id: int, value: bool) -> None:
+    """Mark whether this paper's PDF has been added to NotebookLM yet."""
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE papers SET in_notebooklm = ? WHERE id = ?",
+            (1 if value else 0, paper_id),
         )
 
 

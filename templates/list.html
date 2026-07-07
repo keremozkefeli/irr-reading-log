@@ -33,6 +33,7 @@
         <th class="px-4 py-2 font-medium">Year</th>
         <th class="px-4 py-2 font-medium">Cites</th>
         <th class="px-4 py-2 font-medium">Source</th>
+        <th class="px-4 py-2 font-medium text-center" title="Added to NotebookLM?">NotebookLM</th>
       </tr>
     </thead>
     <tbody class="divide-y divide-slate-100">
@@ -47,6 +48,11 @@
         <td class="px-4 py-3 text-slate-600">{{ p.year or "—" }}</td>
         <td class="px-4 py-3 text-slate-600">{{ p.citation_count if p.citation_count is not none else "—" }}</td>
         <td class="px-4 py-3 text-slate-400 text-xs">{{ p.source_api or "—" }}</td>
+        <td class="px-4 py-3 text-center">
+          <input type="checkbox" class="nb-toggle h-4 w-4 accent-blue-600 cursor-pointer"
+                 data-id="{{ p.id }}" {% if p.in_notebooklm %}checked{% endif %}
+                 title="Tick once this paper's PDF is in NotebookLM">
+        </td>
       </tr>
       {% endfor %}
     </tbody>
@@ -55,5 +61,18 @@
 {% else %}
 <p class="text-slate-500">No papers yet. Add one above to get started.</p>
 {% endif %}
+
+<script>
+// Save the NotebookLM checkbox the moment it's ticked/unticked — no page reload.
+document.querySelectorAll(".nb-toggle").forEach((cb) => {
+  cb.addEventListener("change", async () => {
+    await fetch(`/papers/${cb.dataset.id}/notebooklm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ in_notebooklm: cb.checked }),
+    }).catch(() => { cb.checked = !cb.checked; });  // revert on failure
+  });
+});
+</script>
 
 {% endblock %}

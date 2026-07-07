@@ -84,6 +84,14 @@ def run_ai_check(paper_id: int):
     return JSONResponse({"ok": True, "suggestions": suggestions})
 
 
+@app.post("/papers/{paper_id}/notebooklm")
+async def toggle_notebooklm(paper_id: int, request: Request):
+    """Flip the 'added to NotebookLM' flag. Called by the checkboxes."""
+    data = await request.json()
+    db.set_notebooklm(paper_id, bool(data.get("in_notebooklm")))
+    return JSONResponse({"ok": True})
+
+
 @app.post("/papers/{paper_id}/delete")
 def delete_paper(paper_id: int):
     db.delete_paper(paper_id)

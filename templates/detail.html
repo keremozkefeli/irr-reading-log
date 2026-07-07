@@ -42,6 +42,11 @@
     class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
     Export this paper
   </a>
+  <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+    <input type="checkbox" id="notebooklm" class="h-4 w-4 accent-blue-600"
+           {% if paper.in_notebooklm %}checked{% endif %}>
+    Added to NotebookLM
+  </label>
   <span id="status" class="text-sm text-slate-500"></span>
   <form action="/papers/{{ paper.id }}/delete" method="post" class="ml-auto"
         onsubmit="return confirm('Delete this paper and all its notes?')">
@@ -125,6 +130,22 @@ async function saveNotes() {
   }
 }
 document.getElementById("save-notes").addEventListener("click", saveNotes);
+
+// NotebookLM status checkbox — saves instantly.
+document.getElementById("notebooklm").addEventListener("change", async (e) => {
+  const cb = e.currentTarget;
+  const res = await fetch(`/papers/${paperId}/notebooklm`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ in_notebooklm: cb.checked }),
+  }).catch(() => null);
+  if (res && res.ok) {
+    setStatus(cb.checked ? "Marked as in NotebookLM ✓" : "Unmarked", "text-green-600");
+  } else {
+    cb.checked = !cb.checked;
+    setStatus("Could not save NotebookLM status", "text-red-600");
+  }
+});
 
 // Warn before leaving with unsaved edits.
 let dirty = false;
