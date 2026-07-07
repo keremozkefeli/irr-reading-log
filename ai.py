@@ -10,6 +10,8 @@ Needs an Anthropic API key. Set it before running:
     export ANTHROPIC_API_KEY="sk-ant-..."
 """
 
+import os
+
 import anthropic
 
 from fields import FIELDS, IRR_CONTEXT
@@ -44,6 +46,12 @@ _SYSTEM = (
 
 def generate_cross_check(paper: dict) -> dict:
     """Return {field_key: suggestion_text} for every field. Raises on API error."""
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise RuntimeError(
+            "No Anthropic API key found. Add it to the .env file in the "
+            "irr-reading-log folder (ANTHROPIC_API_KEY=sk-ant-...), then restart "
+            "the app. See the README for details."
+        )
     client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY from the environment
 
     paper_block = _format_paper(paper)

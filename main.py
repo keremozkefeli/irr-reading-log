@@ -10,6 +10,15 @@ with @app.get / @app.post is one "route" — a URL the browser can visit or send
 data to.
 """
 
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load your API key (and any other settings) from a local .env file BEFORE the
+# rest of the app starts. This is what "connects" the app to your Anthropic key
+# no matter how you launch it — double-click, uvicorn, anything.
+load_dotenv(Path(__file__).parent / ".env")
+
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles

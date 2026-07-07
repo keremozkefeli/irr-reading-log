@@ -41,13 +41,16 @@ export ANTHROPIC_API_KEY="sk-ant-..."   # get one at console.anthropic.com
 
 ## Running it — the easy way
 
-Put your API key in a file so you never have to type it again:
+**Double-click `start.command`** in Finder.
 
-1. Copy `.env.example` to `.env` and paste your real key into it.
-2. **Double-click `start.command`** in Finder.
+The first time, it asks for your Anthropic API key (get one at
+<https://console.anthropic.com/> under API Keys) and saves it to a local `.env`
+file — so it's asked once and never again. Then a Terminal window opens (that
+window *is* the running app), your browser opens at <http://localhost:8000>,
+and you're in. To stop, close that window.
 
-A Terminal window opens (that window *is* the running app), your browser opens at
-<http://localhost:8000>, and you're in. To stop, close that window.
+Your key stays on your machine in `.env` (which git ignores) — it is never
+uploaded or committed anywhere.
 
 > First time only: macOS may warn that it's from an unidentified developer.
 > Right-click `start.command` → **Open** → **Open** to allow it once.
