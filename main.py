@@ -70,16 +70,64 @@ def home(request: Request, type: str = "all"):
     )
 
 
-@app.post("/papers")
-def create_paper(query: str = Form(...), item_type: str = Form("paper")):
-    """Add a source: look up its metadata, save it, jump to its detail page.
-
-    The type you pick on the form always wins over auto-detection. If the lookup
-    grabs the wrong record, you can correct every field on the next page.
-    """
+@app.post("/papers/review", response_class=HTMLResponse)
+def review_new(request: Request, query: str = Form(...)):
+    """Step 1 of adding: look up the link/title, then show the extracted fields
+    for you to approve or edit BEFORE anything is saved (like a citation site)."""
     meta = api_clients.lookup(query)
-    if item_type in ITEM_TYPE_VALUES:
-        meta["item_type"] = item_type  # your explicit choice overrides the guess
+    return templates.TemplateResponse(
+        request, "review.html", {"meta": meta, "item_types": ITEM_TYPES}
+    )
+
+
+@app.get("/papers/manual", response_class=HTMLResponse)
+def manual_entry(request: Request):
+    """Open a blank review form to type a source in by hand (nothing to look up)."""
+    meta = {"item_type": "article", "source_api": "entered by hand"}
+    return templates.TemplateResponse(
+        request, "review.html", {"meta": meta, "item_types": ITEM_TYPES}
+    )
+
+
+def _clean(s: str) -> str | None:
+    s = (s or "").strip()
+    return s or None
+
+
+def _to_int(s: str) -> int | None:
+    s = (s or "").strip()
+    try:
+        return int(s) if s else None
+    except ValueError:
+        return None
+
+
+@app.post("/papers")
+def create_paper(
+    title: str = Form(""),
+    authors: str = Form(""),
+    year: str = Form(""),
+    venue: str = Form(""),
+    doi: str = Form(""),
+    url: str = Form(""),
+    abstract: str = Form(""),
+    citation_count: str = Form(""),
+    source_api: str = Form(""),
+    item_type: str = Form("paper"),
+):
+    """Step 2 of adding: save the fields you approved/edited on the review page."""
+    meta = {
+        "title": _clean(title),
+        "authors": _clean(authors),
+        "year": _to_int(year),
+        "venue": _clean(venue),
+        "doi": _clean(doi),
+        "url": _clean(url),
+        "abstract": _clean(abstract),
+        "citation_count": _to_int(citation_count),
+        "source_api": _clean(source_api),
+        "item_type": item_type if item_type in ITEM_TYPE_VALUES else "paper",
+    }
     paper_id = db.add_paper(meta)
     return RedirectResponse(url=f"/papers/{paper_id}", status_code=303)
 
@@ -201,6 +249,36 @@ def export_all():
         header + (md or "_No papers yet._\n"),
         headers={"Content-Disposition": "attachment; filename=irr-notes.md"},
         media_type="text/markdown",
+    )
+
+
+@app.get("/export.csv")
+def export_csv():
+    """Whole log as a spreadsheet (Excel-friendly). Bibliographic fields + your
+    notes. NEVER includes the AI Cross-Check or stored full text."""
+    import csv
+    import io
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    header = (
+        ["Type", "Title", "Authors", "Year", "Venue", "DOI", "URL",
+         "Citations", "In NotebookLM"]
+        + [f["label"] for f in FIELDS]  # your notes columns (my_* only)
+    )
+    writer.writerow(header)
+    for p in db.list_papers():
+        row = [
+            p["item_type"], p["title"], p["authors"], p["year"], p["venue"],
+            p["doi"], p["url"], p["citation_count"],
+            "yes" if p["in_notebooklm"] else "no",
+        ]
+        row += [p[f"my_{f['key']}"] for f in FIELDS]
+        writer.writerow(row)
+    return PlainTextResponse(
+        buf.getvalue(),
+        headers={"Content-Disposition": "attachment; filename=irr-log.csv"},
+        media_type="text/csv",
     )
 
 

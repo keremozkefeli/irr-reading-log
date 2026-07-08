@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Review & add — IRR Reading Log{% endblock %}
+{% block content %}
+
+<a href="/" class="text-sm text-slate-500 hover:text-blue-600">&larr; Cancel</a>
+
+<h1 class="mt-3 mb-1 text-2xl font-semibold text-slate-900">Review the details</h1>
+<p class="mb-5 text-sm text-slate-500">
+  Here's what was found{% if meta.source_api %} (via {{ meta.source_api }}){% endif %}.
+  Check it, fix anything wrong, then add it to your log. Nothing is saved until
+  you press <strong>Add to my log</strong>.
+</p>
+
+<form action="/papers" method="post"
+      class="rounded-lg border border-slate-200 bg-white p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+  <label class="sm:col-span-2 flex flex-col gap-1 text-sm">
+    <span class="text-slate-600 font-medium">Title</span>
+    <input name="title" value="{{ meta.title or '' }}" autofocus
+      class="rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+  </label>
+
+  <label class="sm:col-span-2 flex flex-col gap-1 text-sm">
+    <span class="text-slate-600 font-medium">Authors <span class="text-slate-400">(comma-separated)</span></span>
+    <input name="authors" value="{{ meta.authors or '' }}"
+      class="rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+  </label>
+
+  <label class="flex flex-col gap-1 text-sm">
+    <span class="text-slate-600 font-medium">Type</span>
+    <select name="item_type"
+      class="rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      {% for t in item_types %}
+      <option value="{{ t.value }}" {% if meta.item_type == t.value %}selected{% endif %}>{{ t.label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label class="flex flex-col gap-1 text-sm">
+    <span class="text-slate-600 font-medium">Year</span>
+    <input name="year" value="{{ meta.year or '' }}"
+      class="rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+  </label>
+
+  <label class="flex flex-col gap-1 text-sm">
+    <span class="text-slate-600 font-medium">Venue / publisher / show</span>
+    <input name="venue" value="{{ meta.venue or '' }}"
+      class="rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+  </label>
+
+  <label class="flex flex-col gap-1 text-sm">
+    <span class="text-slate-600 font-medium">DOI <span class="text-slate-400">(if any)</span></span>
+    <input name="doi" value="{{ meta.doi or '' }}"
+      class="rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+  </label>
+
+  <label class="sm:col-span-2 flex flex-col gap-1 text-sm">
+    <span class="text-slate-600 font-medium">Link (URL)</span>
+    <input name="url" value="{{ meta.url or '' }}"
+      class="rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+  </label>
+
+  <label class="sm:col-span-2 flex flex-col gap-1 text-sm">
+    <span class="text-slate-600 font-medium">Abstract / summary <span class="text-slate-400">(optional)</span></span>
+    <textarea name="abstract" rows="4"
+      class="rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ meta.abstract or '' }}</textarea>
+  </label>
+
+  <!-- carried through untouched -->
+  <input type="hidden" name="citation_count" value="{{ meta.citation_count if meta.citation_count is not none else '' }}">
+  <input type="hidden" name="source_api" value="{{ meta.source_api or '' }}">
+
+  <div class="sm:col-span-2 flex items-center gap-3 pt-1">
+    <button type="submit"
+      class="rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700">
+      Add to my log
+    </button>
+    <a href="/" class="text-sm text-slate-500 hover:text-slate-700">Cancel</a>
+  </div>
+</form>
+
+{% endblock %}
