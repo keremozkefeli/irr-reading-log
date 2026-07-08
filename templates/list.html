@@ -7,16 +7,27 @@
     Paste a DOI, a URL, an arXiv link, or just the paper's title. Metadata is
     filled in automatically.
   </p>
-  <form action="/papers" method="post" class="flex gap-2">
+  <form action="/papers" method="post" class="flex flex-wrap gap-2">
     <input
       type="text" name="query" required autofocus
       placeholder="e.g. 10.1257/aer.20201599  or  a paper title…"
-      class="flex-1 rounded-md border border-slate-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      class="flex-1 min-w-[16rem] rounded-md border border-slate-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    <select name="item_type"
+      class="rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+      title="Pick what this is — you can change it later">
+      {% for t in item_types %}
+      <option value="{{ t.value }}">{{ t.label }}</option>
+      {% endfor %}
+    </select>
     <button type="submit"
       class="rounded-md bg-blue-600 px-5 py-2 text-white font-medium hover:bg-blue-700">
       Add
     </button>
   </form>
+  <p class="mt-2 text-xs text-slate-400">
+    Tip: a DOI or link gives the most accurate details. From a title alone the
+    lookup can grab the wrong record — you can fix every field on the next page.
+  </p>
 </div>
 
 <h2 class="text-lg font-semibold text-slate-900 mb-3">Your reading log</h2>

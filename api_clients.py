@@ -67,36 +67,48 @@ def lookup(query: str) -> dict:
 
     doi_match = _DOI_RE.search(query)
     doi = doi_match.group(0).rstrip(".") if doi_match else None
+    is_url = query.startswith("http")
 
-    # 1. OpenAlex by DOI, then by free-text search.
+    # 1. If there's a DOI (even inside a URL), the scholarly databases are best.
     if doi:
         meta = _openalex(f"https://api.openalex.org/works/doi:{doi}")
         if meta:
             return meta
-    else:
-        meta = _openalex(
-            "https://api.openalex.org/works",
-            params={"search": query, "per_page": 1},
-            is_search=True,
-        )
+        meta = _crossref(doi, query)
         if meta:
             return meta
 
-    # 2. Crossref fallback.
-    meta = _crossref(doi, query)
+    # 2. A URL with no usable DOI → READ THE PAGE. Never run a URL string as a
+    #    title search against OpenAlex/Crossref: that returns a random unrelated
+    #    paper (this was the bug behind wrong titles on pasted web links).
+    if is_url:
+        meta = _scrape(query)
+        if meta and meta.get("title"):
+            return meta
+        return {
+            "title": None,  # scrape blocked (e.g. paywall) — fill it in by hand
+            "url": query,
+            "doi": doi,
+            "source_api": "web link (couldn't read the page — please fill in the details)",
+            "item_type": "article",
+        }
+
+    # 3. Free text (a title): NOW a scholarly search is appropriate.
+    meta = _openalex(
+        "https://api.openalex.org/works",
+        params={"search": query, "per_page": 1},
+        is_search=True,
+    )
+    if meta:
+        return meta
+    meta = _crossref(None, query)
     if meta:
         return meta
 
-    # 3. If the query looks like a URL, scrape it.
-    if query.startswith("http"):
-        meta = _scrape(query)
-        if meta:
-            return meta
-
-    # 4. Nothing worked — return a stub so the paper can still be created.
+    # 4. Nothing worked — return a stub so the source can still be created.
     return {
         "title": query[:300],
-        "url": query if query.startswith("http") else None,
+        "url": None,
         "doi": doi,
         "source_api": "manual (lookup failed — please fill in by hand)",
         "item_type": "article" if query.startswith("http") else "paper",
@@ -228,20 +240,30 @@ def _scrape(url: str) -> dict | None:
                     return tag["content"]
             return None
 
-        title = meta("citation_title", "og:title") or (
-            soup.title.string.strip() if soup.title and soup.title.string else url
+        title = meta("citation_title", "og:title", "twitter:title") or (
+            soup.title.string.strip() if soup.title and soup.title.string else None
         )
+        # Authors: scholarly citation_author tags first, else news byline tags.
         authors = soup.find_all("meta", attrs={"name": "citation_author"})
         author_str = ", ".join(a["content"] for a in authors if a.get("content")) or None
-        year = meta("citation_publication_date", "citation_date")
-        if year:
-            year_match = re.search(r"\d{4}", year)
-            year = int(year_match.group(0)) if year_match else None
+        if not author_str:
+            author_str = meta("author", "article:author", "byl", "parsely-author")
+        # Publication year from any of several common date tags.
+        raw_date = meta(
+            "citation_publication_date", "citation_date",
+            "article:published_time", "date", "parsely-pub-date", "og:published_time",
+        )
+        year = None
+        if raw_date:
+            m = re.search(r"\d{4}", raw_date)
+            year = int(m.group(0)) if m else None
+        # Publisher / site name as the "venue" for a web article.
+        venue = meta("citation_journal_title", "og:site_name")
         return {
             "title": title,
             "authors": author_str,
             "year": year,
-            "venue": meta("citation_journal_title"),
+            "venue": venue,
             "doi": meta("citation_doi"),
             "url": url,
             "abstract": meta("description", "og:description", "citation_abstract"),

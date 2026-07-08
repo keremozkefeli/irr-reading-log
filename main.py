@@ -20,14 +20,20 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).parent / ".env")
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 import ai
 import api_clients
 import db
-from fields import FIELDS, FIELD_KEYS, ITEM_TYPES, ITEM_TYPE_MAP
+from fields import FIELDS, FIELD_KEYS, ITEM_TYPES, ITEM_TYPE_MAP, ITEM_TYPE_VALUES
 
 app = FastAPI(title="IRR Reading Log")
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -37,6 +43,11 @@ templates = Jinja2Templates(directory="templates")
 @app.on_event("startup")
 def _startup() -> None:
     db.init_db()
+    # Snapshot the database on every launch (keeps the newest 15 in backups/).
+    try:
+        db.backup_db()
+    except Exception:
+        pass  # a failed backup must never stop the app from starting
 
 
 # --------------------------------------------------------------------------- #
@@ -60,9 +71,15 @@ def home(request: Request, type: str = "all"):
 
 
 @app.post("/papers")
-def create_paper(query: str = Form(...)):
-    """Add a paper: look up its metadata, save it, jump to its detail page."""
+def create_paper(query: str = Form(...), item_type: str = Form("paper")):
+    """Add a source: look up its metadata, save it, jump to its detail page.
+
+    The type you pick on the form always wins over auto-detection. If the lookup
+    grabs the wrong record, you can correct every field on the next page.
+    """
     meta = api_clients.lookup(query)
+    if item_type in ITEM_TYPE_VALUES:
+        meta["item_type"] = item_type  # your explicit choice overrides the guess
     paper_id = db.add_paper(meta)
     return RedirectResponse(url=f"/papers/{paper_id}", status_code=303)
 
@@ -103,6 +120,25 @@ def run_ai_check(paper_id: int):
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
     db.save_ai_check(paper_id, suggestions)
     return JSONResponse({"ok": True, "suggestions": suggestions})
+
+
+@app.post("/papers/{paper_id}/metadata")
+async def save_metadata(paper_id: int, request: Request):
+    """Save hand-corrected admin metadata (title/authors/year/venue/doi/url)."""
+    data = await request.json()
+    db.save_metadata(paper_id, data)
+    return JSONResponse({"ok": True})
+
+
+@app.get("/backup")
+def download_backup():
+    """Snapshot the database and download the copy, so you always have a spare."""
+    dest = db.backup_db()
+    if dest is None:
+        return PlainTextResponse("No database to back up yet.", status_code=404)
+    return FileResponse(
+        dest, filename=dest.name, media_type="application/octet-stream"
+    )
 
 
 @app.post("/papers/{paper_id}/fulltext")

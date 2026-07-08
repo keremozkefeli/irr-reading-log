@@ -26,6 +26,45 @@
     <p class="mt-2 text-sm text-slate-600 leading-relaxed">{{ paper.abstract }}</p>
   </details>
   {% endif %}
+
+  <!-- Correct the details by hand — for when the auto-lookup grabbed the wrong
+       record, or for a source that isn't in any database. -->
+  <details class="mt-3" id="edit-details">
+    <summary class="cursor-pointer text-sm font-medium text-slate-700">Edit details</summary>
+    <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+      <label class="sm:col-span-2 flex flex-col gap-1">
+        <span class="text-slate-500">Title</span>
+        <input id="m-title" class="rounded-md border border-slate-300 px-3 py-2" value="{{ paper.title or '' }}">
+      </label>
+      <label class="sm:col-span-2 flex flex-col gap-1">
+        <span class="text-slate-500">Authors</span>
+        <input id="m-authors" class="rounded-md border border-slate-300 px-3 py-2" value="{{ paper.authors or '' }}">
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-slate-500">Year</span>
+        <input id="m-year" class="rounded-md border border-slate-300 px-3 py-2" value="{{ paper.year or '' }}">
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-slate-500">Venue / publisher</span>
+        <input id="m-venue" class="rounded-md border border-slate-300 px-3 py-2" value="{{ paper.venue or '' }}">
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-slate-500">DOI</span>
+        <input id="m-doi" class="rounded-md border border-slate-300 px-3 py-2" value="{{ paper.doi or '' }}">
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-slate-500">Link (URL)</span>
+        <input id="m-url" class="rounded-md border border-slate-300 px-3 py-2" value="{{ paper.url or '' }}">
+      </label>
+      <div class="sm:col-span-2 flex items-center gap-3">
+        <button id="save-metadata"
+          class="rounded-md bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+          Save details
+        </button>
+        <span id="meta-status" class="text-sm text-slate-500"></span>
+      </div>
+    </div>
+  </details>
 </div>
 
 <!-- Full text: paste or upload a PDF, for paywalled / no-abstract sources -->
@@ -191,6 +230,31 @@ document.getElementById("notebooklm").addEventListener("change", async (e) => {
   } else {
     cb.checked = !cb.checked;
     setStatus("Could not save NotebookLM status", "text-red-600");
+  }
+});
+
+// Save hand-corrected metadata, then reload so the header shows the fix.
+document.getElementById("save-metadata").addEventListener("click", async () => {
+  const payload = {
+    title: document.getElementById("m-title").value,
+    authors: document.getElementById("m-authors").value,
+    year: document.getElementById("m-year").value,
+    venue: document.getElementById("m-venue").value,
+    doi: document.getElementById("m-doi").value,
+    url: document.getElementById("m-url").value,
+  };
+  const metaStatus = document.getElementById("meta-status");
+  metaStatus.textContent = "Saving…"; metaStatus.className = "text-sm text-slate-500";
+  const res = await fetch(`/papers/${paperId}/metadata`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }).catch(() => null);
+  if (res && res.ok) {
+    metaStatus.textContent = "Saved ✓ reloading…"; metaStatus.className = "text-sm text-green-600";
+    setTimeout(() => window.location.reload(), 400);
+  } else {
+    metaStatus.textContent = "Could not save"; metaStatus.className = "text-sm text-red-600";
   }
 });
 

@@ -9,12 +9,17 @@ live in DIFFERENT columns. Exports read ONLY the my_* columns, so AI text can
 never leak into your final work.
 """
 
+import os
+import shutil
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 from fields import ADMIN_COLUMNS, FIELD_KEYS, ITEM_TYPE_VALUES
 
-DB_PATH = Path(__file__).parent / "irr.db"
+# The database file. Override with IRR_DB_PATH for testing so a test run can
+# never touch your real irr.db.
+DB_PATH = Path(os.environ.get("IRR_DB_PATH", Path(__file__).parent / "irr.db"))
 
 
 def _build_create_table_sql() -> str:
@@ -162,6 +167,54 @@ def save_ai_check(paper_id: int, suggestions: dict) -> None:
         conn.execute(
             f"UPDATE papers SET {', '.join(updates)} WHERE id = ?", values
         )
+
+
+# Admin fields you're allowed to correct by hand (when a lookup grabs the wrong
+# record, or you're entering something not in any database).
+_EDITABLE_META = ["title", "authors", "year", "venue", "doi", "url"]
+
+
+def save_metadata(paper_id: int, data: dict) -> None:
+    """Update admin metadata you've corrected by hand. Only touches the fields
+    in _EDITABLE_META — never notes, AI suggestions, or full text."""
+    updates, values = [], []
+    for col in _EDITABLE_META:
+        if col not in data:
+            continue
+        val = data[col]
+        if col == "year":
+            try:
+                val = int(str(val).strip()) if str(val).strip() else None
+            except ValueError:
+                val = None
+        else:
+            val = (str(val).strip() or None) if val is not None else None
+        updates.append(f"{col} = ?")
+        values.append(val)
+    if not updates:
+        return
+    values.append(paper_id)
+    with get_connection() as conn:
+        conn.execute(
+            f"UPDATE papers SET {', '.join(updates)} WHERE id = ?", values
+        )
+
+
+def backup_db(keep: int = 15) -> Path | None:
+    """Copy the database to backups/irr-<timestamp>.db and keep the newest few.
+
+    Returns the backup's path (or None if there's no database yet).
+    """
+    if not DB_PATH.exists():
+        return None
+    backups_dir = DB_PATH.parent / "backups"
+    backups_dir.mkdir(exist_ok=True)
+    dest = backups_dir / f"irr-{datetime.now():%Y%m%d-%H%M%S}.db"
+    shutil.copy2(DB_PATH, dest)
+    # Keep only the most recent `keep` snapshots.
+    for old in sorted(backups_dir.glob("irr-*.db"))[:-keep]:
+        old.unlink()
+    return dest
 
 
 def save_full_text(paper_id: int, text: str) -> None:
